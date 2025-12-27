@@ -1,0 +1,559 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <meta http-equiv="Content-Style-Type" content="text/css">
+  <title></title>
+  <meta name="Generator" content="Cocoa HTML Writer">
+  <meta name="CocoaVersion" content="2575.7">
+  <style type="text/css">
+    p.p1 {margin: 0.0px 0.0px 0.0px 0.0px; font: 13.0px 'Helvetica Neue'}
+    p.p2 {margin: 0.0px 0.0px 0.0px 0.0px; font: 13.0px 'Helvetica Neue'; min-height: 15.0px}
+  </style>
+</head>
+<body>
+<p class="p1">import React, { useState, useEffect } from 'react';</p>
+<p class="p1">import { initializeApp } from 'firebase/app';</p>
+<p class="p1">import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';</p>
+<p class="p1">import { getFirestore, collection, doc, addDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';</p>
+<p class="p1">import {<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">  </span>Briefcase, ImageIcon, User, Settings, Plus, Trash2, Edit3, Mail,<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">  </span>ChevronRight, Package, Save, CheckCircle2, Link as LinkIcon, Lock,<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">  </span>Unlock, Camera, LogOut, X, Instagram, Facebook, MessageCircle, AtSign, Loader2, Maximize2</p>
+<p class="p1">} from 'lucide-react';</p>
+<p class="p2"><br></p>
+<p class="p1">// --- Firebase 初始化 ---</p>
+<p class="p1">const firebaseConfig = JSON.parse(__firebase_config);</p>
+<p class="p1">const app = initializeApp(firebaseConfig);</p>
+<p class="p1">const auth = getAuth(app);</p>
+<p class="p1">const db = getFirestore(app);</p>
+<p class="p1">const appId = typeof __app_id !== 'undefined' ? __app_id : 'alice-hu-design-final-v14';</p>
+<p class="p2"><br></p>
+<p class="p1">// Google Drive 圖片轉換</p>
+<p class="p1">const convertDriveLink = (url) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>if (!url || !url.includes('drive.google.com')) return url;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const match = url.match(/[-\w]{25,}/);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>return match ? `https://drive.google.com/thumbnail?id=${match[0]}&amp;sz=w1600` : url;</p>
+<p class="p1">};</p>
+<p class="p2"><br></p>
+<p class="p1">const App = () =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [user, setUser] = useState(null);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [activeTab, setActiveTab] = useState('portfolio');</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [isLoading, setIsLoading] = useState(true);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [isProcessing, setIsProcessing] = useState(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [statusMsg, setStatusMsg] = useState('');</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 登入狀態 (ALICEhu / aaeeaa)</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [isLoggedIn, setIsLoggedIn] = useState(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [loginForm, setLoginForm] = useState({ username: '', password: '' });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [loginError, setLoginError] = useState('');</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 資料狀態</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [projects, setProjects] = useState([]);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [plans, setPlans] = useState([]);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [profile, setProfile] = useState({</p>
+<p class="p1"><span class="Apple-converted-space">    </span>name: "Alice Hu",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>bio: "專業平面設計師 | 專注於電商視覺優化、品牌包裝與平面設計。",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>email: "alice@example.com",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>avatarUrl: "",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>skills: ["電商設計", "詳情頁製作", "包裝設計", "Logo 設計"],</p>
+<p class="p1"><span class="Apple-converted-space">    </span>instagram: "",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>facebook: "",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>threads: "",</p>
+<p class="p1"><span class="Apple-converted-space">    </span>lineUrl: ""</p>
+<p class="p1"><span class="Apple-converted-space">  </span>});</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 燈箱預覽狀態</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [previewProject, setPreviewProject] = useState(null);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 編輯模式</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [editingId, setEditingId] = useState(null);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [adminSection, setAdminSection] = useState('profile');</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 表單狀態</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [projectForm, setProjectForm] = useState({ title: '', category: '', style: '', imageUrl: '', description: '' });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [planForm, setPlanForm] = useState({ name: '', price: '', type: '', features: '', order: 0 });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [profileForm, setProfileForm] = useState({ ...profile, skillsString: "" });</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const [filterCategory, setFilterCategory] = useState('全部');</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 1. Firebase 驗證</p>
+<p class="p1"><span class="Apple-converted-space">  </span>useEffect(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const initAuth = async () =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>if (typeof __initial_auth_token !== 'undefined' &amp;&amp; __initial_auth_token) {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>await signInWithCustomToken(auth, __initial_auth_token);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>} else {</p>
+<p class="p1"><span class="Apple-converted-space">          </span>await signInAnonymously(auth);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>} catch (err) { console.error("Auth Fail", err); }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>};</p>
+<p class="p1"><span class="Apple-converted-space">    </span>initAuth();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>const unsubscribe = onAuthStateChanged(auth, (u) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setUser(u);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (u) setIsLoading(false);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p1"><span class="Apple-converted-space">    </span>return () =&gt; unsubscribe();</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, []);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// 2. 實時資料監聽</p>
+<p class="p1"><span class="Apple-converted-space">  </span>useEffect(() =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (!user) return;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'projects'), (snap) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setProjects(snap.docs.map(d =&gt; ({ id: d.id, ...d.data() })));</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'plans'), (snap) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const data = snap.docs.map(d =&gt; ({ id: d.id, ...d.data() }));</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setPlans(data.sort((a, b) =&gt; (a.order || 0) - (b.order || 0)));</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">    </span>onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'profile', 'info'), (snap) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (snap.exists()) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>const d = snap.data();</p>
+<p class="p1"><span class="Apple-converted-space">        </span>setProfile(d);</p>
+<p class="p1"><span class="Apple-converted-space">        </span>setProfileForm({ ...d, skillsString: d.skills?.join(', ') || "" });</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>});</p>
+<p class="p1"><span class="Apple-converted-space">  </span>}, [user]);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const showStatus = (msg) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setStatusMsg(msg);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setTimeout(() =&gt; setStatusMsg(''), 3000);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const handleLogin = (e) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>e.preventDefault();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (loginForm.username === 'ALICEhu' &amp;&amp; loginForm.password === 'aaeeaa') {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setIsLoggedIn(true);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setLoginError('');</p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('管理員登入成功');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>} else {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setLoginError('帳號或密碼錯誤');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>// --- 保存與刪除 ---</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const saveProfile = async (e) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>e.preventDefault();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(true);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const data = {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>...profileForm,</p>
+<p class="p1"><span class="Apple-converted-space">        </span>avatarUrl: convertDriveLink(profileForm.avatarUrl),</p>
+<p class="p1"><span class="Apple-converted-space">        </span>skills: profileForm.skillsString.split(',').map(s =&gt; s.trim()).filter(s =&gt; s),</p>
+<p class="p1"><span class="Apple-converted-space">      </span>};</p>
+<p class="p1"><span class="Apple-converted-space">      </span>delete data.skillsString;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'profile', 'info'), data);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('履歷更新成功');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>} catch (err) { console.error(err); }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const saveProject = async (e) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>e.preventDefault();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(true);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const img = convertDriveLink(projectForm.imageUrl);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const data = { ...projectForm, imageUrl: img, updatedAt: serverTimestamp() };</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (editingId) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'projects', editingId), data);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>} else {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'projects'), { ...data, createdAt: serverTimestamp() });</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setProjectForm({ title: '', category: '', style: '', imageUrl: '', description: '' });</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setEditingId(null);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('作品存檔完成');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>} catch (err) { console.error(err); }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const savePlan = async (e) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>e.preventDefault();</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(true);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const featuresArr = typeof planForm.features === 'string'<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">        </span>? planForm.features.split(',').map(f =&gt; f.trim()).filter(f =&gt; f)</p>
+<p class="p1"><span class="Apple-converted-space">        </span>: planForm.features;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>const data = { ...planForm, features: featuresArr, updatedAt: serverTimestamp() };</p>
+<p class="p1"><span class="Apple-converted-space">      </span>if (editingId) {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'plans', editingId), data);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>} else {</p>
+<p class="p1"><span class="Apple-converted-space">        </span>await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'plans'), { ...data, createdAt: serverTimestamp() });</p>
+<p class="p1"><span class="Apple-converted-space">      </span>}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setPlanForm({ name: '', price: '', type: '', features: '', order: plans.length });</p>
+<p class="p1"><span class="Apple-converted-space">      </span>setEditingId(null);</p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('方案存檔完成');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>} catch (err) { console.error(err); }</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const deleteItem = async (collName, docId) =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (!window.confirm("確定永久刪除嗎？")) return;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(true);</p>
+<p class="p1"><span class="Apple-converted-space">    </span>try {</p>
+<p class="p1"><span class="Apple-converted-space">      </span>await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', collName, docId));</p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('項目已成功移除');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>} catch (err) {<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">      </span>console.error(err);<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">      </span>showStatus('刪除失敗');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>}</p>
+<p class="p1"><span class="Apple-converted-space">    </span>setIsProcessing(false);</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const handleContact = () =&gt; {</p>
+<p class="p1"><span class="Apple-converted-space">    </span>if (profile.lineUrl) window.open(profile.lineUrl, '_blank');</p>
+<p class="p1"><span class="Apple-converted-space">    </span>else showStatus("尚未設定 Line 聯絡連結");</p>
+<p class="p1"><span class="Apple-converted-space">  </span>};</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>const categories = ['全部', '電商設計', '詳情頁', '包裝設計', '標誌設計', '平面設計', '網頁設計'];</p>
+<p class="p1"><span class="Apple-converted-space">  </span>const filteredProjects = projects.filter(p =&gt; filterCategory === '全部' || p.category === filterCategory);</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>if (isLoading) return null;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">  </span>return (</p>
+<p class="p1"><span class="Apple-converted-space">    </span>&lt;div className="min-h-screen bg-white text-slate-800 font-sans"&gt;</p>
+<p class="p2"><span class="Apple-converted-space">      </span></p>
+<p class="p1"><span class="Apple-converted-space">      </span>{/* 側邊導航 */}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;nav className="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-md border-t border-slate-100 z-[100] md:top-0 md:left-0 md:w-20 md:h-full md:border-r md:border-t-0 flex md:flex-col items-center py-6 justify-between transition-all"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;div className="hidden md:flex font-black text-2xl text-blue-600"&gt;A.&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;div className="flex md:flex-col justify-around md:justify-center items-center gap-10 w-full"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>{[</p>
+<p class="p1"><span class="Apple-converted-space">            </span>{ id: 'portfolio', icon: ImageIcon, label: '作品' },</p>
+<p class="p1"><span class="Apple-converted-space">            </span>{ id: 'plans', icon: Briefcase, label: '方案' },</p>
+<p class="p1"><span class="Apple-converted-space">            </span>{ id: 'about', icon: User, label: '關於' },</p>
+<p class="p1"><span class="Apple-converted-space">            </span>{ id: 'admin', icon: Settings, label: '管理' },</p>
+<p class="p1"><span class="Apple-converted-space">          </span>].map((item) =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;button</p>
+<p class="p1"><span class="Apple-converted-space">              </span>key={item.id}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>onClick={() =&gt; setActiveTab(item.id)}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>className={`flex flex-col items-center p-3 rounded-2xl transition-all ${</p>
+<p class="p1"><span class="Apple-converted-space">                </span>activeTab === item.id ? 'text-blue-600 bg-blue-50 shadow-sm scale-110' : 'text-slate-300 hover:text-slate-500'</p>
+<p class="p1"><span class="Apple-converted-space">              </span>}`}</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;item.icon size={26} strokeWidth={activeTab === item.id ? 2.5 : 2} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;span className="text-[10px] font-bold mt-1 md:hidden"&gt;{item.label}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>{isLoggedIn &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;button onClick={() =&gt; {setIsLoggedIn(false); setActiveTab('portfolio');}} className="p-3 text-red-400 hover:text-red-500 mb-4 hidden md:block"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;LogOut size={22} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;/nav&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>{/* 主內容區 */}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;main className="pb-32 md:pb-16 md:pl-28 p-6 md:p-20 transition-all"&gt;</p>
+<p class="p2"><span class="Apple-converted-space">        </span></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{statusMsg &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="fixed top-10 right-10 z-[150] bg-slate-900 text-white px-8 py-4 rounded-3xl shadow-2xl flex items-center gap-3 animate-in fade-in slide-in-from-top-4 font-bold border border-white/10"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;CheckCircle2 size={20} className="text-blue-400" /&gt; {statusMsg}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{isProcessing &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="fixed inset-0 bg-white/40 backdrop-blur-[1px] z-[200] flex items-center justify-center"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;Loader2 className="animate-spin text-blue-600" size={40} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{/* 1. 作品展示 */}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>{activeTab === 'portfolio' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="max-w-7xl mx-auto animate-in fade-in duration-700"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;header className="flex flex-col md:flex-row md:items-end justify-between mb-20 gap-8"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;h1 className="text-6xl md:text-8xl font-bold tracking-tight mb-4"&gt;Selected Works&lt;/h1&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;p className="text-slate-400 font-medium"&gt;Alice Hu | 專業視覺設計師作品集&lt;/p&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>{categories.map(cat =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;button</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>key={cat}</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>onClick={() =&gt; setFilterCategory(cat)}</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>className={`px-6 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap border ${</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>filterCategory === cat ? 'bg-slate-900 border-slate-900 text-white shadow-lg' : 'bg-white border-slate-100 text-slate-400 hover:border-slate-200 shadow-sm'</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>}`}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>{cat}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/header&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-12 gap-y-24"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>{filteredProjects.map((p) =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div key={p.id} className="group cursor-pointer" onClick={() =&gt; setPreviewProject(p)}&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div className={`aspect-[3/4] rounded-[48px] bg-white border border-slate-100 shadow-sm group-hover:shadow-2xl transition-all duration-700 overflow-hidden relative ${p.category !== '詳情頁' ? 'p-12' : ''}`}&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;img<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                      </span>src={p.imageUrl}<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                      </span>className={`w-full h-full transition-transform duration-1000 group-hover:scale-105 ${p.category === '詳情頁' ? 'object-cover object-top' : 'object-contain'}`}<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                      </span>alt={p.title}<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                    </span>/&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/5 transition-colors flex items-center justify-center"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;div className="bg-white/20 backdrop-blur-md p-4 rounded-full opacity-0 group-hover:opacity-100 transition-all transform scale-90 group-hover:scale-100"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;Maximize2 size={24} className="text-white" /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div className="mt-8 px-4 text-center md:text-left"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;div className="flex items-center justify-center md:justify-start gap-3 mb-3 text-xs font-bold"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;span className="text-blue-600 px-2 py-1 bg-blue-50 rounded-lg"&gt;{p.style}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;span className="text-slate-300 uppercase"&gt;{p.category}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;h3 className="text-2xl font-bold mb-3 tracking-tight"&gt;{p.title}&lt;/h3&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;p className="text-slate-400 text-sm leading-relaxed font-medium line-clamp-2"&gt;{p.description}&lt;/p&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{/* 2. 合作方案 */}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>{activeTab === 'plans' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="max-w-6xl mx-auto animate-in fade-in"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;h2 className="text-5xl font-bold tracking-tight mb-20"&gt;Service Plans&lt;/h2&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;div className="grid grid-cols-1 md:grid-cols-3 gap-8"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>{plans.map((plan, idx) =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div key={plan.id} className={`p-12 rounded-[60px] border transition-all flex flex-col ${</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>idx === 1 ? 'bg-slate-900 text-white border-slate-900 shadow-2xl scale-105' : 'bg-white border-slate-100 shadow-sm'</p>
+<p class="p1"><span class="Apple-converted-space">                </span>}`}&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;span className="text-[10px] font-bold mb-6 opacity-40 tracking-widest uppercase"&gt;{plan.type}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;h3 className="text-2xl font-bold mb-4"&gt;{plan.name}&lt;/h3&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div className="mb-12"&gt;&lt;span className="text-5xl font-bold tracking-tighter"&gt;{plan.price}&lt;/span&gt;&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;ul className="space-y-4 mb-12 flex-1"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>{plan.features?.map((f, i) =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;li key={i} className="flex gap-3 text-sm font-medium opacity-80 leading-relaxed"&gt;&lt;ChevronRight size={18} className="text-blue-500 shrink-0" /&gt; {f}&lt;/li&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/ul&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;button onClick={handleContact} className={`w-full py-5 rounded-3xl font-bold transition-all flex items-center justify-center gap-2 ${</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>idx === 1 ? 'bg-blue-600 text-white shadow-xl' : 'bg-slate-50 text-slate-900'</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>}`}&gt;立即洽談&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{/* 3. 關於我 */}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>{activeTab === 'about' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="max-w-5xl mx-auto animate-in fade-in"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;div className="bg-white rounded-[60px] p-12 md:p-24 shadow-sm border border-slate-100 flex flex-col md:flex-row gap-16 items-center md:items-start text-center md:text-left"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="w-64 h-64 rounded-[48px] bg-slate-50 overflow-hidden shrink-0 border shadow-inner flex items-center justify-center p-2"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>{profile.avatarUrl ? &lt;img src={profile.avatarUrl} className="w-full h-full object-cover rounded-[40px]" alt="Avatar" /&gt; : &lt;User size={80} className="text-slate-200" /&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="flex-1"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;h2 className="text-5xl md:text-7xl font-bold tracking-tight mb-8 leading-none"&gt;{profile.name}&lt;/h2&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div className="flex flex-wrap justify-center md:justify-start gap-3 mb-10"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>{profile.skills?.map(s =&gt; &lt;span key={s} className="px-5 py-2 bg-slate-50 rounded-full text-xs font-bold border"&gt;{s}&lt;/span&gt;)}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;p className="text-xl text-slate-500 font-medium leading-relaxed mb-16 whitespace-pre-wrap italic opacity-80"&gt;"{profile.bio}"&lt;/p&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div className="flex flex-wrap justify-center md:justify-start gap-4 mb-12"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>{profile.instagram &amp;&amp; &lt;a href={profile.instagram} target="_blank" rel="noreferrer" className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 hover:text-pink-600 shadow-sm"&gt;&lt;Instagram size={22} /&gt;&lt;/a&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>{profile.facebook &amp;&amp; &lt;a href={profile.facebook} target="_blank" rel="noreferrer" className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 hover:text-blue-600 shadow-sm"&gt;&lt;Facebook size={22} /&gt;&lt;/a&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>{profile.threads &amp;&amp; &lt;a href={profile.threads} target="_blank" rel="noreferrer" className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 hover:text-slate-900 shadow-sm"&gt;&lt;AtSign size={22} /&gt;&lt;/a&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>{profile.lineUrl &amp;&amp; &lt;button onClick={handleContact} className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 hover:text-green-600 shadow-sm"&gt;&lt;MessageCircle size={22} /&gt;&lt;/button&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div className="h-px w-full bg-slate-100 mb-12"&gt;&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;a href={`mailto:${profile.email}`} className="text-2xl font-bold hover:text-blue-600 border-b-2 border-slate-900 pb-1"&gt;{profile.email}&lt;/a&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">        </span>{/* 4. 管理後台 */}</p>
+<p class="p1"><span class="Apple-converted-space">        </span>{activeTab === 'admin' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="max-w-6xl mx-auto animate-in slide-in-from-bottom-12 duration-700 pb-32"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>{!isLoggedIn ? (</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="max-w-md mx-auto bg-white p-12 rounded-[50px] shadow-2xl border border-slate-100 mt-20 text-center"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div className="w-20 h-20 bg-blue-50 rounded-3xl flex items-center justify-center mx-auto mb-6 text-blue-600"&gt;&lt;Lock size={40} /&gt;&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;h2 className="text-3xl font-bold mb-8"&gt;管理登入&lt;/h2&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;form onSubmit={handleLogin} className="space-y-6"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;input className="w-full p-5 bg-slate-50 border-none rounded-2xl font-bold" placeholder="帳號" value={loginForm.username} onChange={e =&gt; setLoginForm({...loginForm, username: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;input type="password" className="w-full p-5 bg-slate-50 border-none rounded-2xl font-bold" placeholder="密碼" value={loginForm.password} onChange={e =&gt; setLoginForm({...loginForm, password: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;button type="submit" className="w-full py-5 bg-blue-600 text-white rounded-3xl font-bold shadow-xl"&gt;驗證身份&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/form&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>) : (</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="space-y-12"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;div className="bg-slate-900 text-white p-12 rounded-[60px] flex flex-col md:flex-row justify-between items-center gap-10"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;h2 className="text-4xl font-bold italic underline decoration-blue-600"&gt;Console&lt;/h2&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;div className="flex gap-4 mt-6"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;button onClick={()=&gt;setAdminSection('profile')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${adminSection==='profile' ? 'bg-blue-600 shadow-lg' : 'bg-white/10'}`}&gt;履歷社群&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;button onClick={()=&gt;setAdminSection('works')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${adminSection==='works' ? 'bg-blue-600 shadow-lg' : 'bg-white/10'}`}&gt;作品集&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;button onClick={()=&gt;setAdminSection('plans')} className={`px-5 py-2 rounded-xl text-xs font-bold transition-all ${adminSection==='plans' ? 'bg-blue-600 shadow-lg' : 'bg-white/10'}`}&gt;方案管理&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;button onClick={()=&gt;{setIsLoggedIn(false); setActiveTab('portfolio');}} className="bg-red-500/10 text-red-100 border border-red-500/20 px-8 py-4 rounded-3xl font-bold"&gt;登出系統&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;/div&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">                </span>{/* 關於我管理 */}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>{adminSection === 'profile' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;section className="bg-white p-12 rounded-[50px] shadow-sm border border-slate-100 animate-in fade-in"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;form onSubmit={saveProfile} className="space-y-6"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;div className="grid grid-cols-1 md:grid-cols-2 gap-8"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="space-y-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest px-1"&gt;基本資料&lt;/label&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="姓名" value={profileForm.name} onChange={e=&gt;setProfileForm({...profileForm, name: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="Email" value={profileForm.email} onChange={e=&gt;setProfileForm({...profileForm, email: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="大頭照 Google Drive 連結" value={profileForm.avatarUrl} onChange={e=&gt;setProfileForm({...profileForm, avatarUrl: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;textarea className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold h-32" placeholder="自我介紹內容..." value={profileForm.bio} onChange={e=&gt;setProfileForm({...profileForm, bio: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="space-y-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;label className="text-[10px] font-bold text-slate-300 uppercase tracking-widest px-1 text-blue-600"&gt;社交網址設定 (貼上完整網址)&lt;/label&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm" placeholder="Instagram URL" value={profileForm.instagram} onChange={e=&gt;setProfileForm({...profileForm, instagram: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm" placeholder="Facebook URL" value={profileForm.facebook} onChange={e=&gt;setProfileForm({...profileForm, facebook: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm text-green-600" placeholder="Line 好友連結 (重要！連動立即洽談按鈕)" value={profileForm.lineUrl} onChange={e=&gt;setProfileForm({...profileForm, lineUrl: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm" placeholder="Threads URL" value={profileForm.threads} onChange={e=&gt;setProfileForm({...profileForm, threads: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm" placeholder="技能標籤 (以逗號隔開)" value={profileForm.skillsString} onChange={e=&gt;setProfileForm({...profileForm, skillsString: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;button className="w-full py-5 bg-blue-600 text-white rounded-3xl font-bold shadow-xl flex items-center justify-center gap-2"&gt;&lt;Save size={20} /&gt; 更新履歷與聯絡資訊&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/form&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/section&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">                </span>{/* 作品管理 */}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>{adminSection === 'works' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div className="space-y-12 animate-in fade-in"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;section className="bg-white p-12 rounded-[50px] shadow-sm border border-slate-100"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;h3 className="font-bold text-xl mb-10 text-blue-600"&gt;{editingId ? '修改作品' : '新增作品'}&lt;/h3&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;form onSubmit={saveProject} className="space-y-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="作品主題" value={projectForm.title} onChange={e=&gt;setProjectForm({...projectForm, title: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="grid grid-cols-2 gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;select className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" value={projectForm.category} onChange={e=&gt;setProjectForm({...projectForm, category: e.target.value})} required&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>&lt;option value=""&gt;選擇類別&lt;/option&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>{categories.filter(c=&gt;c!=='全部').map(c=&gt;&lt;option key={c} value={c}&gt;{c}&lt;/option&gt;)}</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;/select&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="風格" value={projectForm.style} onChange={e=&gt;setProjectForm({...projectForm, style: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm" placeholder="Google Drive 圖片連結" value={projectForm.imageUrl} onChange={e=&gt;setProjectForm({...projectForm, imageUrl: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;textarea className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm h-24" placeholder="作品簡單介紹..." value={projectForm.description} onChange={e=&gt;setProjectForm({...projectForm, description: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="flex gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;button type="submit" className="flex-1 py-4 bg-slate-900 text-white rounded-2xl font-bold shadow-lg"&gt;{editingId ? '儲存修改' : '正式發佈'}&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>{editingId &amp;&amp; &lt;button onClick={()=&gt;{setEditingId(null); setProjectForm({title:'',category:'',style:'',imageUrl:'',description:''})}} className="p-4 bg-slate-100 rounded-2xl"&gt;&lt;X size={20}/&gt;&lt;/button&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;/form&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/section&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>{projects.map(p =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div key={p.id} className="bg-white p-3 rounded-[32px] border border-slate-100 shadow-sm"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;div className="aspect-square bg-slate-50 rounded-2xl overflow-hidden p-2 mb-3"&gt;&lt;img src={p.imageUrl} className="w-full h-full object-contain" alt="" /&gt;&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;div className="flex gap-2"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>&lt;button onClick={()=&gt;{setEditingId(p.id); setProjectForm(p); window.scrollTo({top:0, behavior:'smooth'})}} className="flex-1 py-2 bg-blue-50 text-blue-600 rounded-lg text-[10px] font-bold"&gt;編輯&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>&lt;button onClick={()=&gt;deleteItem('projects', p.id)} className="flex-1 py-2 bg-red-50 text-red-600 rounded-lg text-[10px] font-bold"&gt;刪除&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">                </span>{/* 方案管理 */}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>{adminSection === 'plans' &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;div className="space-y-12 animate-in fade-in"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;section className="bg-white p-12 rounded-[50px] shadow-sm border border-slate-100"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;h3 className="font-bold text-xl mb-10 text-blue-600"&gt;{editingId ? '正在修改方案' : '新增方案'}&lt;/h3&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;form onSubmit={savePlan} className="space-y-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="方案名稱" value={planForm.name} onChange={e=&gt;setPlanForm({...planForm, name: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="grid grid-cols-2 gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="報價金額" value={planForm.price} onChange={e=&gt;setPlanForm({...planForm, price: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold" placeholder="單位" value={planForm.type} onChange={e=&gt;setPlanForm({...planForm, type: e.target.value})} required /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;textarea className="w-full p-4 bg-slate-50 border-none rounded-2xl font-bold text-sm h-24" placeholder="服務細項 (請以逗號隔開)" value={Array.isArray(planForm.features) ? planForm.features.join(', ') : planForm.features} onChange={e=&gt;setPlanForm({...planForm, features: e.target.value})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="flex items-center gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;span className="text-xs font-bold text-slate-300 uppercase tracking-widest"&gt;顯示排序:&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;input type="number" className="w-20 p-2 bg-slate-50 rounded-xl" value={planForm.order} onChange={e=&gt;setPlanForm({...planForm, order: parseInt(e.target.value)})} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div className="flex gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;button type="submit" className="flex-1 py-4 bg-blue-600 text-white rounded-2xl font-bold shadow-lg"&gt;{editingId ? '確認修改' : '新增方案'}&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>{editingId &amp;&amp; &lt;button onClick={()=&gt;{setEditingId(null); setPlanForm({name:'',price:'',type:'',features:'',order:plans.length})}} className="p-4 bg-slate-100 rounded-2xl"&gt;&lt;X size={20}/&gt;&lt;/button&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>&lt;/form&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/section&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;div className="grid grid-cols-1 md:grid-cols-2 gap-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>{plans.map(p =&gt; (</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;div key={p.id} className="p-6 bg-white rounded-[32px] border border-slate-100 flex justify-between items-center shadow-sm"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;div&gt;&lt;span className="font-bold text-slate-700 block"&gt;{p.name}&lt;/span&gt;&lt;span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest"&gt;{p.price} / {p.type}&lt;/span&gt;&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;div className="flex gap-2"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>&lt;button onClick={()=&gt;{setEditingId(p.id); setPlanForm({...p, features: p.features.join(', ')}); window.scrollTo({top:0, behavior:'smooth'})}} className="p-3 bg-blue-50 text-blue-600 rounded-2xl"&gt;&lt;Edit3 size={18}/&gt;&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                            </span>&lt;button onClick={()=&gt;deleteItem('plans', p.id)} className="p-3 bg-red-50 text-red-600 rounded-2xl"&gt;&lt;Trash2 size={18}/&gt;&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                      </span>))}</p>
+<p class="p1"><span class="Apple-converted-space">                    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                  </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>)}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>)}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>)}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;/main&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>{/* --- 全螢幕預覽燈箱 (徹底修復捲動功能) --- */}</p>
+<p class="p1"><span class="Apple-converted-space">      </span>{previewProject &amp;&amp; (</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;div className="fixed inset-0 z-[500] bg-slate-900 flex flex-col animate-in fade-in duration-300"&gt;</p>
+<p class="p2"><span class="Apple-converted-space">          </span></p>
+<p class="p1"><span class="Apple-converted-space">          </span>{/* 固定頂部工具列 (Sticky Header) */}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="sticky top-0 w-full z-[510] flex justify-between items-center p-4 md:p-6 bg-slate-900/80 backdrop-blur-xl border-b border-white/5"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;div className="text-white truncate pr-4"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;h2 className="text-lg md:text-xl font-bold truncate"&gt;{previewProject.title}&lt;/h2&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;div className="flex items-center gap-2"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;span className="text-[10px] font-black uppercase tracking-widest text-blue-400"&gt;{previewProject.category}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;span className="text-[10px] text-slate-500"&gt;|&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">                </span>&lt;span className="text-[10px] text-slate-400"&gt;{previewProject.style}&lt;/span&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;button<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">              </span>onClick={() =&gt; setPreviewProject(null)}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>className="flex-shrink-0 p-3 bg-white/10 hover:bg-white/20 text-white rounded-2xl transition-all"</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;X size={24} /&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">          </span>{/* 圖片捲動內容區 */}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="flex-1 w-full overflow-y-auto overflow-x-hidden custom-scrollbar bg-slate-950"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;div className={`w-full mx-auto flex flex-col items-center ${previewProject.category === '詳情頁' ? 'max-w-4xl' : 'max-w-5xl min-h-full justify-center p-8'}`}&gt;</p>
+<p class="p1"><span class="Apple-converted-space">              </span>&lt;img<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                </span>src={previewProject.imageUrl}<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                </span>className={`w-full h-auto ${previewProject.category !== '詳情頁' ? 'max-h-[85vh] object-contain rounded-2xl shadow-2xl' : ''}`}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>alt="Full Preview"</p>
+<p class="p1"><span class="Apple-converted-space">                </span>loading="lazy"</p>
+<p class="p1"><span class="Apple-converted-space">              </span>/&gt;</p>
+<p class="p2"><span class="Apple-converted-space">              </span></p>
+<p class="p1"><span class="Apple-converted-space">              </span>{/* 詳情頁底部增加一些空間 */}</p>
+<p class="p1"><span class="Apple-converted-space">              </span>{previewProject.category === '詳情頁' &amp;&amp; &lt;div className="h-40 w-full"&gt;&lt;/div&gt;}</p>
+<p class="p1"><span class="Apple-converted-space">            </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">          </span>{/* 固定底部洽談列 */}</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;div className="sticky bottom-0 w-full p-6 flex justify-center bg-gradient-to-t from-slate-900 to-transparent z-[510]"&gt;</p>
+<p class="p1"><span class="Apple-converted-space">             </span>&lt;button<span class="Apple-converted-space"> </span></p>
+<p class="p1"><span class="Apple-converted-space">                </span>onClick={handleContact}</p>
+<p class="p1"><span class="Apple-converted-space">                </span>className="px-12 py-5 bg-green-500 hover:bg-green-600 text-white rounded-3xl font-bold shadow-2xl flex items-center gap-3 transition-all transform hover:scale-105 active:scale-95"</p>
+<p class="p1"><span class="Apple-converted-space">             </span>&gt;</p>
+<p class="p1"><span class="Apple-converted-space">               </span>&lt;MessageCircle size={22} /&gt; 諮詢此設計方案</p>
+<p class="p1"><span class="Apple-converted-space">             </span>&lt;/button&gt;</p>
+<p class="p1"><span class="Apple-converted-space">          </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">        </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">      </span>)}</p>
+<p class="p2"><br></p>
+<p class="p1"><span class="Apple-converted-space">      </span>&lt;style&gt;{`</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.no-scrollbar::-webkit-scrollbar { display: none; }</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.custom-scrollbar::-webkit-scrollbar { width: 6px; }</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.custom-scrollbar::-webkit-scrollbar-track { background: #0f172a; }</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }</p>
+<p class="p1"><span class="Apple-converted-space">        </span>.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }</p>
+<p class="p1"><span class="Apple-converted-space">      </span>`}&lt;/style&gt;</p>
+<p class="p1"><span class="Apple-converted-space">    </span>&lt;/div&gt;</p>
+<p class="p1"><span class="Apple-converted-space">  </span>);</p>
+<p class="p1">};</p>
+<p class="p2"><br></p>
+<p class="p1">export default App;</p>
+<p class="p2"><br></p>
+</body>
+</html>
